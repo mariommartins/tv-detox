@@ -134,8 +134,12 @@ public class MainActivity extends Activity {
     // the bottom right. Dark ones first, then bright ones that get darker towards the bottom, so the
     // white labels stay easy to read. Only colours, no images, so every one costs the same as Dusk,
     // the default.
+    // A picture of your own instead of a gradient: wallpaper.jpg in this app's folder on the TV
+    // (/sdcard/Android/data/com.ansub.tvhome/files/). Replace the file to change it.
+    private static final String PHOTO = "Photo";
+    private static final String PHOTO_FILE = "wallpaper.jpg";
     private static final String[] WALLPAPER_NAMES = {"Dusk", "Midnight", "Plum", "Forest", "Graphite", "Ocean", "Ember",
-            "Sunset", "Lagoon", "Aurora", "Coral", "Iris", "Meadow", "Gold"};
+            "Sunset", "Lagoon", "Aurora", "Coral", "Iris", "Meadow", "Gold", PHOTO};
     private static final int[][] WALLPAPERS = {
         {0xFF15100F, 0xFF0A0809, 0xFF050405, 0x36FF8048, 0x2EAA3C8C},
         {0xFF0E1220, 0xFF080A13, 0xFF040509, 0x384A6CFF, 0x2E5A3CC8},
@@ -151,6 +155,8 @@ public class MainActivity extends Activity {
         {0xFF5A3CAE, 0xFF3A2A84, 0xFF16123A, 0x90C080FF, 0x804A7CFF},
         {0xFF2E6E4C, 0xFF1C4A40, 0xFF0A201E, 0x90A8E070, 0x6030A8A8},
         {0xFFB07624, 0xFF86401E, 0xFF2A1410, 0x90FFD060, 0x70FF5040},
+        // Photo: these colours are only its dot in the list, and the gradient if the photo is missing.
+        {0xFF4A6E2E, 0xFF2E4A22, 0xFF10200C, 0x90C8E070, 0x60E0B070},
     };
     private float scale = 1f;
 
@@ -396,6 +402,7 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() { /* home screen: nothing to go back to */ }
 
+
     // Holding Back opens Google TV's own home screen, where it stays on (see HomeButton). Spotted on a
     // key repeat, or when Back is let go if the remote sends none.
     @Override
@@ -431,11 +438,36 @@ public class MainActivity extends Activity {
         GradientDrawable bottom = radial(c[4], 1.0f, 1.1f, px(1000));
         for (GradientDrawable g : new GradientDrawable[] {base, top, bottom}) g.setDither(true);
         Drawable layers = new LayerDrawable(new Drawable[] {base, top, bottom});
+        return screenPicture(layers, null);
+    }
+
+    // The photo, cropped to fill the screen, under a dark veil so the white labels stay readable.
+    // Same one-time screen-sized picture as the gradients. If the photo can't be read, the gradient.
+    private Drawable photoBackground(int[] c) {
+        File f = new File(getExternalFilesDir(null), PHOTO_FILE);
+        Bitmap photo = f.isFile() ? android.graphics.BitmapFactory.decodeFile(f.getPath()) : null;
+        if (photo == null) return background(c);
+        GradientDrawable veil = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[] {0x8C000000, 0x66000000, 0xB3000000});
+        Drawable out = screenPicture(veil, photo);
+        photo.recycle();
+        return out;
+    }
+
+    // Paints the optional photo, then the layers on top, once into a screen-sized picture.
+    private Drawable screenPicture(Drawable layers, Bitmap photo) {
         int w = getResources().getDisplayMetrics().widthPixels, h = getResources().getDisplayMetrics().heightPixels;
         try {
             Bitmap bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bm);
+            if (photo != null) {
+                float s = Math.max((float) w / photo.getWidth(), (float) h / photo.getHeight());
+                float pw = photo.getWidth() * s, ph = photo.getHeight() * s;
+                canvas.drawBitmap(photo, null, new android.graphics.RectF((w - pw) / 2, (h - ph) / 2,
+                        (w + pw) / 2, (h + ph) / 2), new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
+            }
             layers.setBounds(0, 0, w, h);
-            layers.draw(new Canvas(bm));
+            layers.draw(canvas);
             if (android.os.Build.VERSION.SDK_INT >= 26) {
                 Bitmap hw = bm.copy(Bitmap.Config.HARDWARE, false);
                 if (hw != null) {
@@ -456,7 +488,8 @@ public class MainActivity extends Activity {
     }
 
     private void showWallpaper(int i) {
-        getWindow().setBackgroundDrawable(background(WALLPAPERS[i]));
+        getWindow().setBackgroundDrawable(PHOTO.equals(WALLPAPER_NAMES[i])
+                ? photoBackground(WALLPAPERS[i]) : background(WALLPAPERS[i]));
     }
 
     // The wallpapers, each with a small dot of its colours. Moving through the list shows each one
@@ -565,7 +598,7 @@ public class MainActivity extends Activity {
         int ib = px(ICON_BUTTON), ig = px(ICON_GAP);
         // The last icon's right edge lines up with the apps' (its focus circle sticks out past them).
         int qx = getResources().getDisplayMetrics().widthPixels - m + (ib - px(ICON_SIZE)) / 2
-                - (quick.size() + 1) * ib - quick.size() * ig;
+                - (quick.size() + 2) * ib - (quick.size() + 1) * ig;
         for (int q : quick) {
             addIcon(QUICK + QUICK_NAMES[q], Strings.t(QUICK_LABELS[q]), new LineIcon(QUICK_ICONS[q]), qx);
             qx += ib + ig;
